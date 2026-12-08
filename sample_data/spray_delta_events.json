@@ -1,0 +1,113 @@
+{
+  "watermark_ts": 1765003600,
+  "late_window_sec": 900,
+  "alias_rules": [
+    {
+      "canonical_id": "CH-NSS-03",
+      "aliases": ["NSS_BAY_A_03", "CAB-06-NSS", "LAB2-NSS-03"]
+    },
+    {
+      "canonical_id": "CH-AASS-02",
+      "aliases": ["AASS_BAY_B_02", "CAB-07-AASS"]
+    }
+  ],
+  "events": [
+    {
+      "event_id": "evt-001",
+      "seq_no": 101,
+      "event_ts": 1765003400,
+      "op": "UPSERT_SLOT",
+      "chamber_id": "NSS_BAY_A_03",
+      "aliases": ["CAB-06-NSS"],
+      "slot_id": "SLOT-DAY",
+      "standard": "NSS",
+      "nacl_pct": 5.0,
+      "temp_c": 35.0,
+      "humidity_pct": 96.0,
+      "bay_zone": "BAY_A",
+      "nozzle_channel": "MANIFOLD_N3",
+      "avail_start": 1765000000,
+      "avail_end": 1765043200,
+      "fallout_series": [1.49, 1.50, 1.51, 1.50, 1.49],
+      "pressure_series": [99.0, 99.1, 99.0, 98.9, 99.0],
+      "temp_series": [35.0, 35.0, 35.0, 35.1, 35.0]
+    },
+    {
+      "event_id": "evt-002",
+      "seq_no": 102,
+      "event_ts": 1765003100,
+      "op": "UPDATE_UNIFORMITY",
+      "chamber_id": "CAB-01-NSS",
+      "slot_id": "SLOT-MORNING",
+      "standard": "NSS",
+      "nacl_pct": 5.0,
+      "temp_c": 35.0,
+      "humidity_pct": 97.2,
+      "bay_zone": "BAY_A",
+      "nozzle_channel": "MANIFOLD_N1",
+      "avail_start": 1765000000,
+      "avail_end": 1765043200,
+      "fallout_series": [1.50, 1.50, 1.51, 1.49, 1.50, 1.50],
+      "pressure_series": [98.5, 98.5, 98.6, 98.4, 98.5, 98.5],
+      "temp_series": [35.0, 35.0, 35.0, 35.0, 35.0, 35.0]
+    },
+    {
+      "event_id": "evt-003",
+      "seq_no": 103,
+      "event_ts": 1765003550,
+      "op": "UPSERT_SLOT",
+      "chamber_id": "CAB-07-AASS",
+      "aliases": ["AASS_BAY_B_02"],
+      "slot_id": "SLOT-AFTERNOON",
+      "standard": "AASS",
+      "nacl_pct": 5.0,
+      "temp_c": 35.1,
+      "humidity_pct": 95.5,
+      "bay_zone": "BAY_B",
+      "nozzle_channel": "MANIFOLD_A2",
+      "avail_start": 1765003600,
+      "avail_end": 1765039600,
+      "fallout_series": [1.52, 1.54, 1.51, 1.53, 1.52],
+      "pressure_series": [100.5, 100.6, 100.4, 100.5, 100.6],
+      "temp_series": [35.1, 35.1, 35.2, 35.0, 35.1]
+    },
+    {
+      "event_id": "evt-004",
+      "seq_no": 104,
+      "event_ts": 1765002850,
+      "op": "UPDATE_UNIFORMITY",
+      "chamber_id": "HOT-CASS-01",
+      "slot_id": "SLOT-HIGH",
+      "standard": "CASS",
+      "nacl_pct": 5.0,
+      "temp_c": 50.0,
+      "humidity_pct": 98.8,
+      "bay_zone": "BAY_C",
+      "nozzle_channel": "MANIFOLD_C1",
+      "avail_start": 1765000000,
+      "avail_end": 1765043200,
+      "fallout_series": [1.50, 1.50, 1.50, 1.50, 1.50],
+      "pressure_series": [110.2, 110.2, 110.1, 110.2, 110.2],
+      "temp_series": [50.0, 50.0, 50.0, 50.0, 50.0]
+    },
+    {
+      "event_id": "evt-005",
+      "seq_no": 95,
+      "event_ts": 1765001200,
+      "op": "UPSERT_SLOT",
+      "chamber_id": "LAB2-NSS-03",
+      "slot_id": "SLOT-DAY",
+      "standard": "NSS",
+      "nacl_pct": 5.0,
+      "temp_c": 35.3,
+      "humidity_pct": 94.0,
+      "bay_zone": "BAY_A",
+      "nozzle_channel": "MANIFOLD_N3",
+      "avail_start": 1765000000,
+      "avail_end": 1765043200,
+      "fallout_series": [1.35, 1.38, 1.36, 1.37],
+      "pressure_series": [95.0, 95.1, 95.2, 95.0],
+      "temp_series": [35.3, 35.3, 35.3, 35.3]
+    }
+  ]
+}

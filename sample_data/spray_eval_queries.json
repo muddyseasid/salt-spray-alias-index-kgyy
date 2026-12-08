@@ -1,0 +1,30 @@
+{
+  "k": 3,
+  "queries": [
+    {
+      "query_id": "Q-NSS-BAY-A",
+      "predicted_ids": ["CH-NSS-01", "CH-NSS-03", "CH-NSS-02"],
+      "relevant_ids": ["CH-NSS-01", "CH-NSS-03"]
+    },
+    {
+      "query_id": "Q-CASS-HIGH-TEMP",
+      "predicted_ids": ["CH-CASS-01", "CH-CASS-02"],
+      "relevant_ids": ["CH-CASS-01"]
+    },
+    {
+      "query_id": "Q-EMPTY-HIT-POOL",
+      "predicted_ids": [],
+      "relevant_ids": ["CH-AASS-01"]
+    },
+    {
+      "query_id": "Q-EMPTY-RELEVANT",
+      "predicted_ids": ["CH-NSS-01", "CH-AASS-01"],
+      "relevant_ids": []
+    },
+    {
+      "query_id": "Q-ALL-NEGATIVE",
+      "predicted_ids": ["CH-NSS-02", "CH-CASS-02"],
+      "relevant_ids": ["CH-AASS-01"]
+    }
+  ]
+}

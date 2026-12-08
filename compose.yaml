@@ -1,0 +1,18 @@
+services:
+  salt-spray-index:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "19606:8000"
+    environment:
+      SPRAY_HOST: "0.0.0.0"
+      SPRAY_PORT: "8000"
+      SPRAY_DB_PATH: "/tmp/salt_spray_index/chamber_epoch.sqlite"
+      SPRAY_POLICY_PATH: "configs/spray_index_policy.json"
+      SPRAY_BAY_SEED_PATH: "configs/chamber_bay_seed.json"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3

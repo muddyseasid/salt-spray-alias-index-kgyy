@@ -1,0 +1,28 @@
+{
+  "revocations": [
+    {
+      "revoke_id": "REV-NOZ-20261206-01",
+      "chamber_id": "NSS_BAY_A_02",
+      "fault_code": "CLOGGED_NOZZLE",
+      "start_ts": 1765003600,
+      "end_ts": 1765007200,
+      "notes": "Nozzle tip salt crystallization partial blockage during shift A"
+    },
+    {
+      "revoke_id": "REV-NOZ-20261206-02",
+      "chamber_id": "CAB-02-NSS",
+      "fault_code": "FALLOUT_DRIFT",
+      "start_ts": 1765007200,
+      "end_ts": 1765010800,
+      "notes": "Atomizer pressure calibration inspection immediately following unclog"
+    },
+    {
+      "revoke_id": "REV-NOZ-20261206-03",
+      "chamber_id": "CASS_BAY_C_02",
+      "fault_code": "HEATER_FAULT",
+      "start_ts": 1765014400,
+      "end_ts": 1765021600,
+      "notes": "Saturator tower temperature drift above 52C threshold"
+    }
+  ]
+}

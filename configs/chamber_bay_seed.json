@@ -1,0 +1,103 @@
+{
+  "initial_epoch": 1,
+  "initial_watermark_ts": 1765000000,
+  "alias_rules": [
+    {
+      "canonical_id": "CH-NSS-01",
+      "aliases": ["NSS_BAY_A_01", "CAB-01-NSS", "LAB1-NSS-01"]
+    },
+    {
+      "canonical_id": "CH-NSS-02",
+      "aliases": ["NSS_BAY_A_02", "CAB-02-NSS"]
+    },
+    {
+      "canonical_id": "CH-AASS-01",
+      "aliases": ["AASS_BAY_B_01", "CAB-03-AASS"]
+    },
+    {
+      "canonical_id": "CH-CASS-01",
+      "aliases": ["CASS_BAY_C_01", "CAB-04-CASS", "HOT-CASS-01"]
+    },
+    {
+      "canonical_id": "CH-CASS-02",
+      "aliases": ["CASS_BAY_C_02", "CAB-05-CASS"]
+    }
+  ],
+  "chambers": [
+    {
+      "chamber_id": "CH-NSS-01",
+      "slot_id": "SLOT-MORNING",
+      "standard": "NSS",
+      "nacl_pct": 5.0,
+      "temp_c": 35.0,
+      "humidity_pct": 96.5,
+      "bay_zone": "BAY_A",
+      "nozzle_channel": "MANIFOLD_N1",
+      "avail_start": 1765000000,
+      "avail_end": 1765043200,
+      "fallout_series": [1.48, 1.51, 1.49, 1.50, 1.52, 1.49],
+      "pressure_series": [98.2, 98.4, 98.1, 98.3, 98.2, 98.3],
+      "temp_series": [35.0, 35.1, 34.9, 35.0, 35.0, 35.1]
+    },
+    {
+      "chamber_id": "CH-NSS-02",
+      "slot_id": "SLOT-DAY",
+      "standard": "NSS",
+      "nacl_pct": 5.0,
+      "temp_c": 35.2,
+      "humidity_pct": 95.0,
+      "bay_zone": "BAY_A",
+      "nozzle_channel": "MANIFOLD_N2",
+      "avail_start": 1765000000,
+      "avail_end": 1765043200,
+      "fallout_series": [1.42, 1.46, 1.44, 1.45, 1.43, 1.47],
+      "pressure_series": [96.0, 96.5, 96.2, 96.4, 96.1, 96.3],
+      "temp_series": [35.2, 35.2, 35.3, 35.1, 35.2, 35.2]
+    },
+    {
+      "chamber_id": "CH-AASS-01",
+      "slot_id": "SLOT-DAY",
+      "standard": "AASS",
+      "nacl_pct": 5.0,
+      "temp_c": 35.0,
+      "humidity_pct": 97.0,
+      "bay_zone": "BAY_B",
+      "nozzle_channel": "MANIFOLD_A1",
+      "avail_start": 1765000000,
+      "avail_end": 1765043200,
+      "fallout_series": [1.53, 1.55, 1.52, 1.54, 1.53, 1.55],
+      "pressure_series": [101.0, 101.2, 100.9, 101.1, 101.0, 101.2],
+      "temp_series": [35.0, 35.0, 35.1, 34.9, 35.0, 35.0]
+    },
+    {
+      "chamber_id": "CH-CASS-01",
+      "slot_id": "SLOT-HIGH",
+      "standard": "CASS",
+      "nacl_pct": 5.0,
+      "temp_c": 50.0,
+      "humidity_pct": 98.5,
+      "bay_zone": "BAY_C",
+      "nozzle_channel": "MANIFOLD_C1",
+      "avail_start": 1765000000,
+      "avail_end": 1765043200,
+      "fallout_series": [1.50, 1.50, 1.51, 1.49, 1.50, 1.50],
+      "pressure_series": [110.0, 110.1, 109.9, 110.0, 110.0, 110.1],
+      "temp_series": [50.0, 50.0, 50.1, 49.9, 50.0, 50.0]
+    },
+    {
+      "chamber_id": "CH-CASS-02",
+      "slot_id": "SLOT-NIGHT",
+      "standard": "CASS",
+      "nacl_pct": 5.0,
+      "temp_c": 50.2,
+      "humidity_pct": 96.0,
+      "bay_zone": "BAY_C",
+      "nozzle_channel": "MANIFOLD_C2",
+      "avail_start": 1765007200,
+      "avail_end": 1765050400,
+      "fallout_series": [1.38, 1.41, 1.39, 1.40, 1.42, 1.37],
+      "pressure_series": [108.5, 108.7, 108.4, 108.6, 108.5, 108.8],
+      "temp_series": [50.2, 50.3, 50.1, 50.2, 50.2, 50.1]
+    }
+  ]
+}

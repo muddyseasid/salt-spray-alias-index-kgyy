@@ -1,0 +1,38 @@
+{
+  "policy_version": "2026.12.1",
+  "late_window_sec": 900,
+  "rrf_k": 60,
+  "rrf_weights": {
+    "standard_env": 1.0,
+    "spray_uniformity": 1.0
+  },
+  "welford_eps": 1e-9,
+  "target_fallout_ml_per_80cm2_hr": 1.5,
+  "fallout_tolerance_ml": 0.5,
+  "standards": {
+    "NSS": {
+      "temp_c": 35.0,
+      "nacl_pct": 5.0,
+      "ph_min": 6.5,
+      "ph_max": 7.2
+    },
+    "AASS": {
+      "temp_c": 35.0,
+      "nacl_pct": 5.0,
+      "ph_min": 3.1,
+      "ph_max": 3.3
+    },
+    "CASS": {
+      "temp_c": 50.0,
+      "nacl_pct": 5.0,
+      "ph_min": 3.1,
+      "ph_max": 3.3
+    }
+  },
+  "alias_priority_prefixes": [
+    "CH-NSS-",
+    "CH-AASS-",
+    "CH-CASS-",
+    "CHAMBER-"
+  ]
+}
