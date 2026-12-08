@@ -9,6 +9,8 @@
   "welford_eps": 1e-9,
   "target_fallout_ml_per_80cm2_hr": 1.5,
   "fallout_tolerance_ml": 0.5,
+  "alias_collision_policy": "safe_hold",
+  "ranking_order_by": "avail_start",
   "standards": {
     "NSS": {
       "temp_c": 35.0,

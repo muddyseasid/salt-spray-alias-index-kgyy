@@ -1,0 +1,92 @@
+{
+  "description": "多来源盐雾箱排期增量中的俗称撞名场景：同一俗称『老盐雾一号』被 CH-NSS-01 与 CH-NSS-02 两台箱同时认领。排序单应保留可经唯一箱号/专属别名定位的槽位，仅依赖撞名俗称的槽位进入 HELD_COLLISION。",
+  "watermark_ts": 1765005000,
+  "late_window_sec": 900,
+  "collision_policy": "safe_hold",
+  "events": [
+    {
+      "event_id": "src-a-evt-001",
+      "seq_no": 11,
+      "event_ts": 1765004800,
+      "source": "mes-shift-a",
+      "op": "UPSERT_SLOT",
+      "chamber_id": "CH-NSS-01",
+      "aliases": ["老盐雾一号", "CAB-01-NSS"],
+      "slot_id": "SLOT-MORNING",
+      "standard": "NSS",
+      "nacl_pct": 5.0,
+      "temp_c": 35.0,
+      "humidity_pct": 96.5,
+      "bay_zone": "BAY_A",
+      "nozzle_channel": "MANIFOLD_N1",
+      "avail_start": 1765000000,
+      "avail_end": 1765043200
+    },
+    {
+      "event_id": "src-b-evt-001",
+      "seq_no": 7,
+      "event_ts": 1765004900,
+      "source": "lab-notebook-b",
+      "op": "UPSERT_SLOT",
+      "chamber_id": "CH-NSS-02",
+      "aliases": ["老盐雾一号", "CAB-02-NSS"],
+      "slot_id": "SLOT-DAY",
+      "standard": "NSS",
+      "nacl_pct": 5.0,
+      "temp_c": 35.2,
+      "humidity_pct": 95.0,
+      "bay_zone": "BAY_A",
+      "nozzle_channel": "MANIFOLD_N2",
+      "avail_start": 1765000000,
+      "avail_end": 1765043200
+    },
+    {
+      "event_id": "src-c-evt-late",
+      "seq_no": 3,
+      "event_ts": 1765000000,
+      "source": "legacy-export",
+      "op": "UPSERT_SLOT",
+      "chamber_id": "老盐雾一号",
+      "aliases": [],
+      "slot_id": "SLOT-LEGACY-GHOST",
+      "standard": "NSS",
+      "avail_start": 1764900000,
+      "avail_end": 1764999999
+    }
+  ],
+  "slots": [
+    {
+      "chamber_id": "CH-NSS-01",
+      "slot_id": "SLOT-MORNING",
+      "standard": "NSS",
+      "avail_start": 1765000000,
+      "avail_end": 1765043200,
+      "fit_score": 0.91
+    },
+    {
+      "chamber_id": "CH-NSS-02",
+      "slot_id": "SLOT-DAY",
+      "standard": "NSS",
+      "avail_start": 1765000000,
+      "avail_end": 1765043200,
+      "fit_score": 0.88
+    },
+    {
+      "chamber_id": "老盐雾一号",
+      "slot_id": "SLOT-ONLY-COLLOQUIAL",
+      "standard": "NSS",
+      "avail_start": 1765000000,
+      "avail_end": 1765043200,
+      "fit_score": 0.7
+    },
+    {
+      "chamber_id": "CH-NSS-01",
+      "slot_id": "SLOT-RESCUED",
+      "standard": "NSS",
+      "avail_start": 1765000000,
+      "avail_end": 1765043200,
+      "fit_score": 0.85,
+      "aliases": ["老盐雾一号"]
+    }
+  ]
+}

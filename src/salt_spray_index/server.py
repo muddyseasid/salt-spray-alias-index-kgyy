@@ -9,9 +9,10 @@ import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from .chamber_epoch_vault.contracts import EpochVaultError
+from .chamber_alias_ownership.contracts import AliasOwnershipError
 from .chamber_wal_store import EpochNotFoundError, StaleEpochError
 from .chamber_window_search.contracts import ChamberSearchError
 from .corrosion_slot_bitmap.contracts import BitmapCacheError
@@ -32,8 +33,17 @@ REGISTERED_ROUTES: tuple[dict[str, str], ...] = (
     {"method": "POST", "path": "/api/spray/revoke", "summary": "Register half-open nozzle fault revocation tombstone"},
     {"method": "POST", "path": "/api/spray/rollback", "summary": "Roll back active chamber snapshot to historical epoch"},
     {"method": "POST", "path": "/api/spray/search", "summary": "Multi-channel RRF chamber search with fault filtering"},
+    {"method": "POST", "path": "/api/spray/ranking", "summary": "Generation-marked slot ranking sheet with alias collision admission"},
+    {"method": "GET", "path": "/api/spray/ranking", "summary": "Generation-marked slot ranking sheet (query filters)"},
+    {"method": "GET", "path": "/api/alias/ownership", "summary": "Current generation alias ownership and collision verdicts"},
+    {"method": "POST", "path": "/api/alias/ranking", "summary": "Alias-owned slot ranking sheet (route alias)"},
+    {"method": "POST", "path": "/api/spray/alias-ranking", "summary": "Slot ranking sheet (route alias)"},
+    {"method": "GET", "path": "/api/spray/alias-ownership", "summary": "Alias ownership state (route alias)"},
     {"method": "POST", "path": "/api/eval/metrics", "summary": "Offline retrieval evaluation metrics"},
 )
+
+RANKING_PATHS = frozenset({"/api/spray/ranking", "/api/alias/ranking", "/api/spray/alias-ranking"})
+OWNERSHIP_PATHS = frozenset({"/api/alias/ownership", "/api/spray/alias-ownership"})
 
 
 class SprayApiApplication:
@@ -45,7 +55,17 @@ class SprayApiApplication:
 
     def handle_get(self, path: str) -> tuple[int, dict[str, Any]]:
         """Dispatch GET routes and return (status_code, json_payload)."""
-        clean_path = urlparse(path).path
+        parsed = urlparse(path)
+        clean_path = parsed.path
+        query = parse_qs(parsed.query)
+
+        def _query_int(name: str) -> int | None:
+            raw = query.get(name, [None])[0]
+            try:
+                return int(raw) if raw is not None and str(raw).strip() else None
+            except (TypeError, ValueError):
+                return None
+
         with self._lock:
             if clean_path == "/healthz":
                 state = self.coordinator.get_epoch_state()
@@ -66,6 +86,19 @@ class SprayApiApplication:
                 return HTTPStatus.OK, self.coordinator.get_epoch_state()
             if clean_path == "/api/ledger/chain":
                 return HTTPStatus.OK, self.coordinator.get_ledger_chain()
+            if clean_path in OWNERSHIP_PATHS:
+                return HTTPStatus.OK, self.coordinator.get_alias_ownership_state()
+            if clean_path in RANKING_PATHS or clean_path == "/api/spray/ranking":
+                payload: dict[str, Any] = {}
+                for key in ("standard", "order_by", "collision_policy"):
+                    value = query.get(key, [None])[0]
+                    if value:
+                        payload[key] = value
+                for key in ("start_ts", "end_ts", "top_k", "generation"):
+                    value = _query_int(key)
+                    if value is not None:
+                        payload[key] = value
+                return HTTPStatus.OK, self.coordinator.build_slot_ranking(payload)
         return HTTPStatus.NOT_FOUND, {"error": f"ROUTE_NOT_FOUND: GET {clean_path}"}
 
     def handle_post(self, path: str, body_bytes: bytes) -> tuple[int, dict[str, Any]]:
@@ -77,6 +110,7 @@ class SprayApiApplication:
             "/api/spray/revoke",
             "/api/spray/rollback",
             "/api/spray/search",
+            *RANKING_PATHS,
             "/api/eval/metrics",
         }
         if clean_path not in known_posts:
@@ -118,6 +152,8 @@ class SprayApiApplication:
                     )
                 if clean_path == "/api/spray/search":
                     return HTTPStatus.OK, self.coordinator.search_chambers(payload)
+                if clean_path in RANKING_PATHS:
+                    return HTTPStatus.OK, self.coordinator.build_slot_ranking(payload)
                 if clean_path == "/api/eval/metrics":
                     return HTTPStatus.OK, self.coordinator.evaluate_queries(payload)
         except StaleEpochError as exc:
@@ -138,6 +174,7 @@ class SprayApiApplication:
             EpochVaultError,
             LedgerCacheError,
             SprayEvalError,
+            AliasOwnershipError,
             KeyError,
             TypeError,
             ValueError,

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 from typing import Sequence
 
 from .chamber_wal_store import EpochNotFoundError, StaleEpochError
@@ -48,6 +49,24 @@ def build_parser() -> argparse.ArgumentParser:
     rb_p.add_argument("--target-epoch", type=int, required=True, help="Historical target epoch")
     rb_p.add_argument("--reason", default="cli-rollback", help="Rollback reason")
 
+    rk_p = sub.add_parser(
+        "ranking",
+        aliases=["slot-ranking", "rank-sheet", "ranking-sheet"],
+        help="Generate the generation-marked slot ranking sheet",
+    )
+    rk_p.add_argument("--standard", default="", help="Optional NSS/AASS/CASS filter")
+    rk_p.add_argument("--start", type=int, default=None, help="Query window start (inclusive)")
+    rk_p.add_argument("--end", type=int, default=None, help="Query window end (exclusive)")
+    rk_p.add_argument("--top-k", type=int, default=None, help="Maximum ranked rows")
+    rk_p.add_argument("--order-by", default="avail_start", choices=["avail_start", "chamber_slot", "fit_score"], help="Ranking order")
+    rk_p.add_argument("--collision-policy", default="safe_hold", choices=["safe_hold", "adjudicate"], help="Alias collision policy")
+    rk_p.add_argument("--events-file", default="", help="Optional JSON file with incremental events/rules/slots")
+
+    sub.add_parser(
+        "alias-ownership",
+        aliases=["alias-state", "ownership"],
+        help="Print current generation alias ownership and collisions",
+    )
     sub.add_parser("state", help="Print active epoch state and downstream cache diagnostics")
     sub.add_parser("ledger", help="Verify and print SHA-256 audit ledger chain")
     return parser
@@ -57,6 +76,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Execute CLI command and emit JSON output to stdout/stderr."""
     parser = build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
+    # Normalize subcommand aliases to the canonical dispatch names.
+    args.command = {
+        "slot-ranking": "ranking",
+        "rank-sheet": "ranking",
+        "ranking-sheet": "ranking",
+        "alias-state": "alias-ownership",
+        "ownership": "alias-ownership",
+    }.get(args.command, args.command)
 
     try:
         if args.command == "demo":
@@ -99,6 +126,28 @@ def main(argv: Sequence[str] | None = None) -> int:
                 target_epoch=args.target_epoch,
                 reason=args.reason,
             )
+        elif args.command == "ranking":
+            payload: dict[str, object] = {
+                "order_by": args.order_by,
+                "collision_policy": args.collision_policy,
+            }
+            if args.standard:
+                payload["standard"] = args.standard
+            if args.start is not None:
+                payload["start_ts"] = args.start
+            if args.end is not None:
+                payload["end_ts"] = args.end
+            if args.top_k is not None:
+                payload["top_k"] = args.top_k
+            if args.events_file:
+                file_payload = json.loads(Path(args.events_file).read_text(encoding="utf-8"))
+                if isinstance(file_payload, dict):
+                    for key in ("events", "alias_rules", "rules", "slots", "watermark_ts", "late_window_sec"):
+                        if key in file_payload:
+                            payload[key] = file_payload[key]
+            res = coord.build_slot_ranking(payload)
+        elif args.command == "alias-ownership":
+            res = coord.get_alias_ownership_state()
         elif args.command == "state":
             res = coord.get_epoch_state()
         elif args.command == "ledger":

@@ -62,4 +62,36 @@ $$\text{RRF}(d) = \sum_{c} \frac{w_c}{k + r_c(d)}, \quad k = 60$$
 | `/api/spray/revoke` | `POST` | 写入喷嘴故障半开 `[start_ts, end_ts)` 撤排墓碑 | `400` / `409` |
 | `/api/spray/rollback` | `POST` | 原子回滚到指定历史世代并级联失效下游缓存 | `400` / `409` |
 | `/api/spray/search` | `POST` | 多路 RRF 检索可用盐雾箱并过滤故障半开窗 | `400` |
+| `/api/spray/ranking` | `POST` / `GET` | 以当前世代别名归属生成带世代标记的槽位排序单，输出撞名裁决与入榜/暂扣判定 | `400` |
+| `/api/alias/ownership` | `GET` | 查询当前世代别名归属表、世代快照与撞名裁决 | `500` |
 | `/api/eval/metrics` | `POST` | 计算离线检索指标并输出空集/全负样本分桶统计 | `400` |
+
+### 3.1 世代别名归属与槽位排序单契约 (`chamber_alias_ownership`)
+
+**别名声明与认领 (`AliasClaim`)**
+- 所有别名/箱号 token 经 `normalize_chamber_token` 规范化（去首尾空白、大写、空白转 `_`；中文俗称原样保留）。
+- 每条来源事件对其 `chamber_id` 与 `aliases` 中出现的每个名称各产生一条认领：`AliasClaim(alias, chamber_id, source, event_id, event_ts, seq_no)`；`source` 取事件 `source`/`source_id`/`origin`，缺省为 `stream_claim`；`alias_rules` 以 `declared_rule` 权威来源登记，且为规范主箱号补一条自映射。
+- **迟到窗口**：水位线 `watermark_ts` 与窗口 `late_window_sec` 给出下限 `floor_ts = watermark_ts - late_window_sec`；`event_ts < floor_ts` 的事件在任何归属变更之前进入 `OwnershipRejection(reason_code="LATE_EVENT_BEYOND_WINDOW")`，不产生认领、不进入槽位归约；`floor_ts <= event_ts < watermark_ts` 为窗口内迟到，照常受理并计数 `late_within_window_count`。
+
+**撞名仲裁 (`CollisionDecision`)**
+- 同一规范化别名被两个及以上不同规范箱号认领即构成撞名。认领方规范箱号先经“已发布归属 → 无歧义声明规则映射”归并（同一规则引入的别名与以该别名上报的事件视为同一箱的佐证，不构成撞名）。
+- 证据排序键（升序取首）：来源权威层级（声明/种子规则 3，流认领 1，已发布在任者 4）、不同来源数降序、认领数降序、最早事件 `(event_ts, seq_no)` 升序、`representative_rank(chamber_id)`（前缀优先级 + 字典序）。
+- 裁决状态：
+  - `RESOLVED_INCUMBENT`：别名已在当前已发布世代归属中，在任箱号保留原归属，新挑战认领被驳回（重启后同样恢复）。
+  - `RESOLVED_DECLARED_RULE` / `RESOLVED_EVIDENCE`：`collision_policy="adjudicate"` 时按上述键确定性定主，`winner_chamber_id` 为胜出箱。
+  - `CONTESTED`：默认 `collision_policy="safe_hold"` 下的全新撞名，`winner_chamber_id=null`，但输出确定性 `preferred_chamber_id` 供人工/下游参考；该别名不写入权威归属。
+
+**入榜判定 (`SlotRankingSheet`)**
+- 每个槽位收集身份 token 序列 `[chamber_id, *aliases]`，依次查当前世代归属与撞名裁决：
+  - 任一 token 解析到的归属箱号不止一个 → `EXCLUDED_IDENTITY_CONFLICT`，不入榜；
+  - 存在 `CONTESTED` token 且没有任何无歧义归属锚点 → `HELD_COLLISION`（`reason_codes=["ALIAS_COLLISION_CONTESTED"]`，携带 `colliding_aliases` 与 `preferred_chamber_id`）；
+  - 存在唯一归属锚点（含“撞名俗称 + 唯一规范箱号/专属别名”可救援情形）→ `LISTED`，行内 `chamber_id` 取唯一归属箱、`alias_match` 取决定性 token、`ownership_source` 标注来源；
+  - 无任何归属知识且未撞名 → 以自报 token 入榜，`ownership_source="self_declared"`；
+  - `status=CLOSED` → `EXCLUDED_CLOSED_SLOT`；`standard` 过滤不符 → `EXCLUDED_STANDARD_MISMATCH`；与 `[start_ts,end_ts)` 查询窗无半开重叠（`avail_end > start and avail_start < end`）→ `EXCLUDED_OUTSIDE_QUERY_WINDOW`。
+- 排序：默认 `order_by="avail_start"`，键 `(avail_start, chamber_id, slot_id)`；另支持 `chamber_slot` 与 `fit_score`（`-fit_score, avail_start, chamber_id, slot_id`）；`rank` 从 1 连续编号，`top_k` 截断计入 `stats.truncated_by_top_k`。
+- 响应同时给出 `generation` 与 `epoch_id`（同一当前世代号）、`generation_label="GEN-{n}"`、`rows`（= `ranked_slots`/`entries`/`rankings`）、`held_slots`（= `excluded_slots`）、`collisions`（= `alias_collisions`，含 `affected_held_slot_keys`）、`ownership`（= `alias_ownership`）、`quarantined` 与 `stats`。
+
+**持久化与世代回滚不变量**
+- 协调器每次发布把仲裁后的 `AliasOwnershipRecord` 列表写入 SQLite WAL 世代载荷 `alias_ownership`（旧载荷缺省由 `alias_map` 派生）；进程重启后 `SprayIndexCoordinator` 从活动世代载荷 `load_snapshot_dict` 恢复，已发布别名回到原归属。
+- 回滚到目标世代时，活动归属原子替换为目标世代快照：仅存在于被撤销世代的别名立即从活动归属消失（`RollbackOwnershipResult.invalidated_aliases`），其新增别名不再能解析箱号或让相关槽位入榜；回滚产生的单调新世代号作为排序单 `generation` 标记，归属内容来自目标世代。
+- 独立使用 `ChamberAliasOwnershipService(db_path=...)` 时另有 `alias_ownership_snapshots` / `alias_ownership_head` 两张 SQLite 表提供同等的发布快照、重启恢复与回滚能力。

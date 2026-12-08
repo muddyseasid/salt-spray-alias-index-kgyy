@@ -36,6 +36,33 @@ def compute_payload_hash(payload: Any) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def derive_alias_ownership_records(
+    alias_map: dict[str, str],
+    epoch_id: int,
+    source: str = "seed_rule",
+) -> list[dict[str, Any]]:
+    """Derive generation-scoped alias ownership records from a flat alias map.
+
+    The flat ``alias_map`` produced by ``fog_delta_stream`` contains every
+    normalized token (including canonical self-mappings); it is the recovery
+    bridge for epochs published before the dedicated alias-ownership subsystem.
+    """
+    return [
+        {
+            "alias": str(alias),
+            "owner_chamber_id": str(owner),
+            "generation": int(epoch_id),
+            "status": "PUBLISHED",
+            "source": source,
+            "introduced_generation": int(epoch_id),
+            "evidence_count": 1,
+            "updated_ts": 0,
+            "detail": {"derived_from": "alias_map"},
+        }
+        for alias, owner in sorted(alias_map.items())
+    ]
+
+
 def compute_config_hash(
     policy: dict[str, Any],
     slots: list[dict[str, Any]],
@@ -168,6 +195,7 @@ class ChamberWalStore:
         seed_slots: list[dict[str, Any]],
         alias_map: dict[str, str],
         watermark_ts: int,
+        alias_ownership: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Seed epoch 1 atomically if the active head is uninitialized."""
         now_ts = int(time.time())
@@ -185,10 +213,16 @@ class ChamberWalStore:
 
             epoch_id = 1
             cfg_hash = compute_config_hash(policy, seed_slots, [], epoch_id)
+            ownership_records = (
+                alias_ownership
+                if alias_ownership is not None
+                else derive_alias_ownership_records(alias_map, epoch_id)
+            )
             payload = {
                 "slots": seed_slots,
                 "tombstones": [],
                 "alias_map": alias_map,
+                "alias_ownership": ownership_records,
                 "watermark_ts": int(watermark_ts),
                 "policy_version": policy.get("policy_version", "1.0"),
             }
@@ -355,6 +389,7 @@ class ChamberWalStore:
         alias_map: dict[str, str],
         watermark_ts: int,
         reason: str,
+        alias_ownership: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Atomically publish a new epoch under BEGIN IMMEDIATE optimistic lock."""
         now_ts = int(time.time())
@@ -370,10 +405,16 @@ class ChamberWalStore:
 
             new_epoch = current_epoch + 1
             new_cfg_hash = compute_config_hash(policy, slots, tombstones, new_epoch)
+            ownership_records = (
+                alias_ownership
+                if alias_ownership is not None
+                else derive_alias_ownership_records(alias_map, new_epoch)
+            )
             payload = {
                 "slots": slots,
                 "tombstones": tombstones,
                 "alias_map": alias_map,
+                "alias_ownership": ownership_records,
                 "watermark_ts": int(watermark_ts),
                 "policy_version": policy.get("policy_version", "1.0"),
             }

@@ -10,6 +10,7 @@ from typing import Any
 
 from .chamber_epoch_vault.contracts import EpochPublishRequest, EpochRollbackRequest
 from .chamber_epoch_vault.service import ChamberEpochVaultService
+from .chamber_alias_ownership.service import ChamberAliasOwnershipService
 from .chamber_wal_store import ChamberWalStore
 from .chamber_window_search.contracts import ChamberSearchQuery, RRFConfig
 from .chamber_window_search.service import ChamberWindowSearchService
@@ -63,6 +64,13 @@ class SprayIndexCoordinator:
 
         self.wal = ChamberWalStore(resolved_db)
         self.delta_stream = FogDeltaStreamService(self.seed_data.get("alias_rules", []))
+        self.alias_ownership = ChamberAliasOwnershipService(
+            late_window_sec=int(self.policy.get("late_window_sec", 900)),
+            collision_policy=str(self.policy.get("alias_collision_policy", "safe_hold")),
+        )
+        self._last_ingest_raw: list[dict[str, Any]] = []
+        self._last_ingest_watermark = int(self.seed_data.get("initial_watermark_ts", 1765000000))
+        self._last_ingest_window = int(self.policy.get("late_window_sec", 900))
         self.bitmap = CorrosionSlotBitmapService()
         self.revoker = NozzleFaultRevokerService()
         self.calibrator = SprayFitCalibratorService(
@@ -124,6 +132,9 @@ class SprayIndexCoordinator:
         snap = self.wal.get_epoch_snapshot(epoch_id)
         self._staged_slots = list(snap.payload.get("slots", []))
         self._watermark_ts = int(snap.payload.get("watermark_ts", 1765000000))
+        # Restart / rollback recovery: published aliases restore their original
+        # generation ownership from the atomic epoch payload.
+        self.alias_ownership.load_snapshot_dict(snap.payload, generation=epoch_id)
 
     def ingest_events(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Ingest incremental slot delta events and stage merged state for publishing."""
@@ -145,6 +156,25 @@ class SprayIndexCoordinator:
         )
         self._watermark_ts = batch.watermark_ts
         self._staged_slots = self._calibrate_slot_dicts(list(batch.merged_slots.values()))
+        self._last_ingest_raw = list(raw_events)
+        self._last_ingest_watermark = watermark_ts
+        self._last_ingest_window = late_window_sec
+
+        # Generation-scoped alias ownership: window-gated claims + collision
+        # arbitration.  Beyond-window events are rejected before any claim is
+        # registered (mirrors the delta stream watermark floor).
+        collision_policy = str(
+            payload.get("collision_policy")
+            or self.policy.get("alias_collision_policy", "safe_hold")
+        )
+        self.alias_ownership.collision_policy = collision_policy
+        self.alias_ownership.declare_rules(alias_rules)
+        ownership_ingest = self.alias_ownership.ingest_event_dicts(
+            raw_events,
+            watermark_ts=watermark_ts,
+            late_window_sec=late_window_sec,
+        )
+        decisions = self.alias_ownership.arbitrate(collision_policy)
 
         result: dict[str, Any] = {
             "watermark_ts": batch.watermark_ts,
@@ -166,6 +196,21 @@ class SprayIndexCoordinator:
                 for g in batch.equivalence_groups
             ],
             "staged_slot_count": len(self._staged_slots),
+            "alias_ownership": {
+                "active_generation": self.alias_ownership.active_generation,
+                "collision_policy": collision_policy,
+                "claim_accepted_count": ownership_ingest.claim_count,
+                "ownership_count": len(self.alias_ownership.snapshot_records()),
+                "collision_count": len(decisions),
+                "contested_alias_count": sum(
+                    1 for d in decisions.values() if d.status == "CONTESTED"
+                ),
+                "collisions": [d.to_dict() for d in self.alias_ownership.collision_list()],
+                "ownership": self.alias_ownership.snapshot_dicts(),
+                "ownership_quarantined": [
+                    q.to_dict() for q in ownership_ingest.quarantined
+                ],
+            },
         }
         if payload.get("auto_publish"):
             expected_epoch = int(payload.get("expected_epoch") or self.wal.get_active_head()["current_epoch"])
@@ -173,17 +218,37 @@ class SprayIndexCoordinator:
             result["publish"] = self.publish_epoch(expected_epoch=expected_epoch, reason=reason)
         return result
 
+    def _prepare_ownership_records(self, new_epoch: int) -> list[dict[str, Any]]:
+        """Arbitrate pending claims and tag the ownership snapshot for ``new_epoch``."""
+        if self.alias_ownership.pending_claim_count > 0:
+            policy = str(self.policy.get("alias_collision_policy", "safe_hold"))
+            self.alias_ownership.arbitrate(policy)
+        records = self.alias_ownership.propose_records(int(new_epoch))
+        return [rec.to_dict() for rec in records]
+
+    def _commit_ownership_after_epoch(self, new_epoch: int, records: list[dict[str, Any]]) -> None:
+        """Freeze ownership in the in-memory registry only after the WAL commit succeeds."""
+        from .chamber_alias_ownership.contracts import AliasOwnershipRecord
+
+        parsed = [AliasOwnershipRecord.from_dict(item) for item in records]
+        self.alias_ownership.commit_publish(int(new_epoch), parsed)
+
     def publish_epoch(self, expected_epoch: int, reason: str = "manual-publish") -> dict[str, Any]:
         """Publish staged chamber slots and active tombstones under optimistic epoch lock."""
         req = EpochPublishRequest(expected_epoch=int(expected_epoch), reason=reason)
+        head = self.wal.get_active_head()
+        new_epoch = int(head["current_epoch"]) + 1
         _, alias_map = self.delta_stream._dsu.export_groups()  # noqa: SLF001
+        ownership_records = self._prepare_ownership_records(new_epoch)
         res = self.epoch_vault.publish_epoch(
             request=req,
             slots=self._staged_slots,
             tombstones=self.revoker.export_dicts(),
             alias_map=alias_map,
             watermark_ts=self._watermark_ts,
+            alias_ownership=ownership_records,
         )
+        self._commit_ownership_after_epoch(res.new_epoch, ownership_records)
         return res.to_dict()
 
     def revoke_nozzle(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -203,6 +268,7 @@ class SprayIndexCoordinator:
             epoch_id=current_epoch + 1,
             canonical_chamber_id=canonical_chamber,
         )
+        ownership_records = self._prepare_ownership_records(current_epoch + 1)
         try:
             _, alias_map = self.delta_stream._dsu.export_groups()  # noqa: SLF001
             transition = self.epoch_vault.publish_epoch(
@@ -214,10 +280,12 @@ class SprayIndexCoordinator:
                 tombstones=self.revoker.export_dicts(),
                 alias_map=alias_map,
                 watermark_ts=self._watermark_ts,
+                alias_ownership=ownership_records,
             )
         except Exception:
             self.revoker.load_tombstones(previous_tombs)
             raise
+        self._commit_ownership_after_epoch(transition.new_epoch, ownership_records)
 
         return {
             "tombstone": tomb.to_dict(),
@@ -259,6 +327,93 @@ class SprayIndexCoordinator:
     def get_epoch_state(self) -> dict[str, Any]:
         """Return current active epoch, history, and downstream cache state."""
         return self.epoch_vault.get_state().to_dict()
+
+    def get_alias_ownership_state(self) -> dict[str, Any]:
+        """Return current generation alias ownership, collision verdicts, and recovery state."""
+        return self.alias_ownership.state_dict()
+
+    def build_slot_ranking(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Build the generation-marked slot ranking sheet with collision admission decisions.
+
+        The sheet is resolved against the current (or explicitly requested)
+        generation's published alias ownership.  A self-contained request may
+        carry ``events``/``alias_rules``/``slots``; otherwise the coordinator
+        uses the last ingested claims and the staged slot snapshot.
+        """
+        payload = payload or {}
+        if not isinstance(payload, dict):
+            raise ValueError("INVALID_RANKING_PAYLOAD: expected JSON object")
+
+        rules = payload.get("alias_rules") or payload.get("rules") or []
+        events = payload.get("events")
+        watermark_ts = int(payload.get("watermark_ts", self._last_ingest_watermark or self._watermark_ts))
+        late_window_sec = int(
+            payload.get("late_window_sec", self._last_ingest_window or self.policy.get("late_window_sec", 900))
+        )
+        collision_policy = str(
+            payload.get("collision_policy")
+            or self.policy.get("alias_collision_policy", "safe_hold")
+        )
+        self.alias_ownership.collision_policy = collision_policy
+
+        ingest_summary: dict[str, Any] | None = None
+        if rules:
+            self.alias_ownership.declare_rules(rules)
+        if isinstance(events, list):
+            ingest_result = self.alias_ownership.ingest_event_dicts(
+                events,
+                watermark_ts=watermark_ts,
+                late_window_sec=late_window_sec,
+            )
+            ingest_summary = ingest_result.to_dict()
+            if self.alias_ownership.pending_claim_count > 0:
+                self.alias_ownership.arbitrate(collision_policy)
+
+        raw_slots = payload.get("slots")
+        if isinstance(raw_slots, list) and raw_slots:
+            sheet_slots = raw_slots
+        else:
+            sheet_slots = list(self._staged_slots)
+
+        head_epoch = int(self.wal.get_active_head().get("current_epoch", 0))
+        generation = payload.get("generation") or payload.get("epoch_id") or head_epoch
+        if not generation:
+            generation = self.alias_ownership.active_generation or 1
+
+        order_by = str(payload.get("order_by") or payload.get("sort_by") or self.policy.get("ranking_order_by", "avail_start"))
+        top_k = payload.get("top_k")
+        sheet = self.alias_ownership.build_ranking(
+            sheet_slots,
+            generation=int(generation),
+            watermark_ts=watermark_ts,
+            order_by=order_by,
+            standard=payload.get("standard") or None,
+            start_ts=payload.get("start_ts") if payload.get("start_ts") is not None else payload.get("req_start"),
+            end_ts=payload.get("end_ts") if payload.get("end_ts") is not None else payload.get("req_end"),
+            top_k=int(top_k) if top_k is not None else None,
+            collision_policy=collision_policy,
+        )
+        result = sheet.to_dict()
+        if ingest_summary is not None:
+            result["ingest"] = ingest_summary
+        result["coordinator_epoch"] = head_epoch
+        return result
+
+    def rank_slots(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Alias for :meth:`build_slot_ranking`."""
+        return self.build_slot_ranking(payload)
+
+    def get_slot_ranking(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Alias for :meth:`build_slot_ranking`."""
+        return self.build_slot_ranking(payload)
+
+    def generate_slot_ranking(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Alias for :meth:`build_slot_ranking`."""
+        return self.build_slot_ranking(payload)
+
+    def slot_ranking_sheet(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Alias for :meth:`build_slot_ranking`."""
+        return self.build_slot_ranking(payload)
 
     def get_ledger_chain(self) -> dict[str, Any]:
         """Return verified SHA-256 ledger entries."""

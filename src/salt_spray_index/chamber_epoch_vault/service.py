@@ -78,6 +78,7 @@ class ChamberEpochVaultService:
         tombstones: list[dict[str, Any]],
         alias_map: dict[str, str],
         watermark_ts: int,
+        alias_ownership: list[dict[str, Any]] | None = None,
     ) -> EpochTransitionResult:
         """Commit a new chamber index epoch with optimistic lock and cache invalidation."""
         head_before = self._wal.get_active_head()
@@ -90,6 +91,7 @@ class ChamberEpochVaultService:
             alias_map=alias_map,
             watermark_ts=watermark_ts,
             reason=request.reason,
+            alias_ownership=alias_ownership,
         )
         new_epoch = int(commit_res["new_epoch"])
         new_hash = str(commit_res["config_hash"])
